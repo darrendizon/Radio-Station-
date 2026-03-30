@@ -1,9 +1,17 @@
+// Initialize YouTube API Ready callback on the window BEFORE DOMContentLoaded
+window.onYouTubeIframeAPIReady = function() {
+    window.isYtReady = true;
+    if (window.initYtPlayer) {
+        window.initYtPlayer();
+    }
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     // --- State ---
     let playlist = [];
     let currentTrackIndex = 0;
     let isPlaying = false;
-    const audio = new Audio();
+    let ytPlayer = null;
 
     // --- Elements ---
     const trackTitleEl = document.getElementById('track-title');
@@ -15,9 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const playIcon = document.getElementById('play-icon');
     const pauseIcon = document.getElementById('pause-icon');
     const queueListEl = document.getElementById('queue-list');
-
-    // Initialize audio default properties
-    audio.volume = parseFloat(volumeSlider.value);
+    const albumArtEl = document.getElementById('album-art');
 
     // --- Initialization ---
     async function fetchPlaylist() {
@@ -27,8 +33,12 @@ document.addEventListener('DOMContentLoaded', () => {
             playlist = await response.json();
 
             if (playlist.length > 0) {
-                loadTrack(currentTrackIndex);
                 renderQueue();
+                if (window.isYtReady) {
+                    initYtPlayer();
+                } else {
+                    window.initYtPlayer = initYtPlayer;
+                }
             } else {
                 trackTitleEl.textContent = 'No tracks found';
                 trackArtistEl.textContent = 'Playlist is empty';
@@ -40,24 +50,88 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function initYtPlayer() {
+        if (ytPlayer) return;
+        ytPlayer = new YT.Player('ytplayer', {
+            height: '0',
+            width: '0',
+            playerVars: {
+                'playsinline': 1,
+                'controls': 0,
+                'disablekb': 1,
+                'fs': 0,
+                'rel': 0,
+                'modestbranding': 1
+            },
+            events: {
+                'onReady': onPlayerReady,
+                'onStateChange': onPlayerStateChange,
+                'onError': onPlayerError
+            }
+        });
+    }
+
+    function onPlayerReady(event) {
+        // Set initial volume
+        const vol = parseFloat(volumeSlider.value) * 100;
+        ytPlayer.setVolume(vol);
+
+        if (playlist.length > 0) {
+            loadTrack(currentTrackIndex);
+        }
+    }
+
+    function onPlayerStateChange(event) {
+        if (event.data === YT.PlayerState.PLAYING) {
+            isPlaying = true;
+            updatePlayPauseUI();
+        } else if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.CUED) {
+            isPlaying = false;
+            updatePlayPauseUI();
+        } else if (event.data === YT.PlayerState.ENDED) {
+            nextTrack();
+        }
+    }
+
+    function onPlayerError(event) {
+        console.error("YouTube Player Error:", event.data);
+        // Skip track on error
+        setTimeout(nextTrack, 2000);
+    }
+
+    function updatePlayPauseUI() {
+        if (isPlaying) {
+            playIcon.style.display = 'none';
+            pauseIcon.style.display = 'block';
+            playPauseBtn.setAttribute('aria-label', 'Pause');
+            equalizer.classList.add('playing-eq');
+        } else {
+            playIcon.style.display = 'block';
+            pauseIcon.style.display = 'none';
+            playPauseBtn.setAttribute('aria-label', 'Play');
+            equalizer.classList.remove('playing-eq');
+        }
+    }
+
     function loadTrack(index) {
-        if (!playlist[index]) return;
+        if (!playlist[index] || !ytPlayer || !ytPlayer.cueVideoById) return;
 
         const track = playlist[index];
-        audio.src = track.file;
-        audio.load();
+
+        // Load the video in YouTube player
+        ytPlayer.cueVideoById(track.videoId);
 
         // Update Metadata
         trackTitleEl.textContent = track.title;
         trackArtistEl.textContent = track.artist;
-
-        // Announce change to screen readers via aria-live section (happens automatically due to DOM update)
+        albumArtEl.src = track.cover || 'https://via.placeholder.com/300';
+        albumArtEl.alt = `${track.title} by ${track.artist} Cover Art`;
 
         // Update queue styling
         updateQueueUI();
 
         if (isPlaying) {
-            audio.play().catch(console.error);
+            ytPlayer.playVideo();
         }
     }
 
@@ -80,8 +154,11 @@ document.addEventListener('DOMContentLoaded', () => {
             // Add click interactivity
             li.addEventListener('click', () => {
                 currentTrackIndex = index;
-                isPlaying = true;
+                isPlaying = true; // Auto-play when selected from queue
                 loadTrack(currentTrackIndex);
+                if (ytPlayer && ytPlayer.playVideo) {
+                    ytPlayer.playVideo();
+                }
             });
 
             queueListEl.appendChild(li);
@@ -103,12 +180,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function togglePlayPause() {
-        if (playlist.length === 0) return;
+        if (playlist.length === 0 || !ytPlayer) return;
 
         if (isPlaying) {
-            audio.pause();
+            ytPlayer.pauseVideo();
         } else {
-            audio.play().catch(console.error);
+            ytPlayer.playVideo();
         }
     }
 
@@ -116,6 +193,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (playlist.length === 0) return;
         currentTrackIndex = (currentTrackIndex + 1) % playlist.length;
         loadTrack(currentTrackIndex);
+        if (isPlaying && ytPlayer) {
+             ytPlayer.playVideo();
+        }
     }
 
     // --- Event Listeners ---
@@ -124,29 +204,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     volumeSlider.addEventListener('input', (e) => {
         const vol = parseFloat(e.target.value);
-        audio.volume = vol;
+        if (ytPlayer && ytPlayer.setVolume) {
+            ytPlayer.setVolume(vol * 100);
+        }
         e.target.setAttribute('aria-valuenow', Math.round(vol * 100));
-    });
-
-    // Audio object events
-    audio.addEventListener('play', () => {
-        isPlaying = true;
-        playIcon.style.display = 'none';
-        pauseIcon.style.display = 'block';
-        playPauseBtn.setAttribute('aria-label', 'Pause');
-        equalizer.classList.add('playing-eq');
-    });
-
-    audio.addEventListener('pause', () => {
-        isPlaying = false;
-        playIcon.style.display = 'block';
-        pauseIcon.style.display = 'none';
-        playPauseBtn.setAttribute('aria-label', 'Play');
-        equalizer.classList.remove('playing-eq');
-    });
-
-    audio.addEventListener('ended', () => {
-        nextTrack();
     });
 
     // Start fetching the playlist

@@ -13,7 +13,13 @@
     </header>
 
     <main id="player-container">
+        <!-- Hidden YouTube Player -->
+        <div id="ytplayer" style="position: absolute; width: 0; height: 0; left: -9999px;"></div>
+
         <section id="now-playing" aria-live="polite">
+            <div id="album-art-container">
+                <img id="album-art" src="https://via.placeholder.com/300" alt="Album Art" />
+            </div>
             <h2 id="track-title">Loading...</h2>
             <p id="track-artist">Please wait</p>
         </section>
@@ -63,6 +69,8 @@
         <p>&copy; 2026 MG Radio AI. Broadcasting the future.</p>
     </footer>
 
+    <!-- Load YouTube IFrame API -->
+    <script src="https://www.youtube.com/iframe_api"></script>
     <script src="script.js"></script>
 </body>
 </html>
