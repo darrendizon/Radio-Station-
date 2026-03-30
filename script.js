@@ -76,6 +76,14 @@ document.addEventListener('DOMContentLoaded', () => {
             info.appendChild(artistSpan);
 
             li.appendChild(info);
+
+            // Add click interactivity
+            li.addEventListener('click', () => {
+                currentTrackIndex = index;
+                isPlaying = true;
+                loadTrack(currentTrackIndex);
+            });
+
             queueListEl.appendChild(li);
         });
         updateQueueUI();
