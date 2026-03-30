@@ -1,0 +1,20 @@
+[
+    {
+        "id": "1",
+        "title": "Neon Dreams (Tone 440Hz)",
+        "artist": "Synthwave AI",
+        "file": "track1.wav"
+    },
+    {
+        "id": "2",
+        "title": "Cybernetic Pulse (Tone 554Hz)",
+        "artist": "System Override",
+        "file": "track2.wav"
+    },
+    {
+        "id": "3",
+        "title": "Digital Horizon (Tone 659Hz)",
+        "artist": "AI Overlord",
+        "file": "track3.wav"
+    }
+]
